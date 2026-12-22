@@ -1,0 +1,4 @@
+interface:
+  default_prompt: "Use $review-api-optionality to check whether this PATCH request can clear a nickname."
+  display_name: "Swift API Optionality"
+  short_description: "Check missing and null fields in Swift payloads"

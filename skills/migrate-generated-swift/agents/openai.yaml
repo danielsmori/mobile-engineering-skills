@@ -1,0 +1,4 @@
+interface:
+  default_prompt: "Use $migrate-generated-swift to trace this generated factory error and verify the proposed fix."
+  display_name: "Generated Swift Migration"
+  short_description: "Trace actor isolation errors to Swift templates"

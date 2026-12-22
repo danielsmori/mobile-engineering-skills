@@ -1,0 +1,4 @@
+interface:
+  default_prompt: "Use $triage-snapshot to diagnose this failing image comparison without recording a baseline."
+  display_name: "iOS Snapshot Triage"
+  short_description: "Investigate iOS snapshot rendering differences"
