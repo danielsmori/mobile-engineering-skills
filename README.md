@@ -1,6 +1,6 @@
 # Mobile Engineering Skills
 
-Three Skills for Codex and Claude Code help iOS engineers reproduce failures before changing code. Each comes with a small local tool, a working example and a test that checks the result.
+Six Skills for Codex and Claude Code help iOS engineers reproduce failures before changing code. Each comes with a small local tool, a working example and a test that checks the result.
 
 **[Try a demo](#try-a-demo) · [Install](#install) · [Run the tests](#run-the-tests) · [Contribute](#contribute)**
 
@@ -9,10 +9,13 @@ Three Skills for Codex and Claude Code help iOS engineers reproduce failures bef
 | A snapshot fails on CI even though the screens look alike | [triage-snapshot](skills/triage-snapshot/SKILL.md) | Image dimensions, color profile evidence and a controlled rerun plan |
 | An actor isolation error inside a generated file | [migrate-generated-swift](skills/migrate-generated-swift/SKILL.md) | A compiler comparison and a fix at the source of generation |
 | A PATCH request succeeds but the old value remains | [review-api-optionality](skills/review-api-optionality/SKILL.md) | A three-case JSON comparison showing where intent disappears |
+| A dependency may have raised the minimum iOS version | [audit-ios-deployment](skills/audit-ios-deployment/SKILL.md) | A numeric comparison of built app and embedded bundle minimums |
+| App Store screenshot delivery appears stuck | [triage-store-upload](skills/triage-store-upload/SKILL.md) | A list of missing, pending and unexpected assets by locale and display |
+| CI rejects a Swift test report | [recover-test-report](skills/recover-test-report/SKILL.md) | Invalid byte offsets, case counts and an optional diagnostic XML copy |
 
 ## Try a demo
 
-Run these examples from the repository root on macOS with Xcode Command Line Tools and Swift 6. The demos work without an agent, simulator, account or network connection. Each block uses a fresh temporary directory.
+Run these examples from the repository root on macOS with Xcode Command Line Tools and Swift 6. The demos work without an agent, simulator, account or network connection. Demos 4–6 use only Python 3.9+ and its standard library.
 
 ### 1. Why did the nickname survive?
 
@@ -67,6 +70,33 @@ Both language modes should pass. This compares modes in the same installed compi
 
 > Use $migrate-generated-swift to compare the two factories in examples/generated. Assume a template owns the factory. Explain the caller impact and how to verify regeneration.
 
+### 4. Will every embedded bundle support the oldest iPhone OS we ship?
+
+```sh
+python3 skills/audit-ios-deployment/scripts/check.py examples/deployment/App.plist examples/deployment/Payments.plist examples/deployment/Support.plist
+```
+
+The synthetic Payments bundle declares 16.10, which is higher than the host’s 16.2. Support declares 16.2.0, which compares equal. A higher value warrants a linkage and device check before changing the app minimum.
+
+### 5. Which screenshot needs attention?
+
+```sh
+python3 skills/triage-store-upload/scripts/compare.py examples/upload/expected.csv examples/upload/observed.csv
+```
+
+The [inventory](examples/upload/expected.csv) reuses one filename across three slots. The [export](examples/upload/observed.csv) shows the English phone image complete and the French phone image processing. The French tablet row is absent. Confirm export coverage before retrying. These CSVs use a local format and require no App Store credentials.
+
+### 6. Did fixing the XML make the tests pass?
+
+```sh
+work=$(mktemp -d)
+python3 examples/report/make.py > "$work/broken.xml"
+python3 skills/recover-test-report/scripts/inspect.py "$work/broken.xml" --copy "$work/diagnostic.xml"
+python3 skills/recover-test-report/scripts/inspect.py "$work/diagnostic.xml"
+```
+
+An escape byte from terminal formatting breaks XML parsing. The second inspection shows no invalid controls. Both inspections count two cases and **one failure**. Keep the runner exit status and original artifact.
+
 ## Install
 
 From the repository root, choose your client. The installer copies each Skill into your personal discovery directory and skips existing entries, including symlinks.
@@ -76,11 +106,19 @@ From the repository root, choose your client. The installer copies each Skill in
 | [Codex](https://developers.openai.com/codex/skills/) | `bash install.sh codex` | `~/.agents/skills/` | `$triage-snapshot` |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `bash install.sh claude` | `~/.claude/skills/` | `/triage-snapshot` |
 
-For both clients, run `bash install.sh both`. Start a fresh session. The example prompts above use Codex syntax. In Claude Code, start with the slash command and follow it with your request.
+Already installed the first three? Pull the latest checkout and rerun the installer to add the new folders. For both clients, run `bash install.sh both`. Start a fresh session. The example prompts above use Codex syntax. In Claude Code, start with the slash command and follow it with your request.
 
 ```text
 /review-api-optionality Check examples/wire/Model.swift. Missing means keep and null means clear. Which update is lost?
 ```
+
+Try these requests from the checkout. In Codex prefix the name with `$`. In Claude Code use `/`.
+
+| Skill | Request |
+|---|---|
+| `audit-ios-deployment` | Compare App.plist against the other files in examples/deployment. What should I verify on device? |
+| `triage-store-upload` | Compare both CSVs in examples/upload. Which slot is absent and which needs another observation? |
+| `recover-test-report` | Generate the broken report using examples/report/make.py in a temporary directory and recover a copy. Did the cart test pass? |
 
 For project-only use, copy the desired Skill folders into `.agents/skills/` or `.claude/skills/` at your project root. Keep each folder intact. Both clients use the same SKILL.md and helpers. The agents/openai.yaml file supplies optional Codex UI metadata. Demo fixtures stay in this checkout.
 
@@ -90,7 +128,7 @@ For project-only use, copy the desired Skill folders into `.agents/skills/` or `
 python3 -m unittest discover -s tests -v
 ```
 
-The [suite](tests/test_examples.py) uses Python's standard library and runs the actual Swift tools in temporary directories. It checks profile differences, a hidden pixel edit, resizing, missing files, isolation diagnostics, null handling and invalid input types. CI runs the same suite on macOS. These tests exercise the helpers. Use the example prompts to evaluate agent judgment separately.
+The [suite](tests/test_examples.py) uses Python's standard library and runs the actual Swift tools in temporary directories. It checks profile differences, a hidden pixel edit, resizing, missing files, isolation diagnostics, null handling invalid input types, deployment versions, upload duplicates, XML recovery and installation for both clients. CI runs the same suite on macOS. These tests exercise the helpers. Use the example prompts to evaluate agent judgment separately.
 
 ## Contribute
 

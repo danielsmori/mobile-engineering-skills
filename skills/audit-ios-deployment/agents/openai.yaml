@@ -1,0 +1,4 @@
+interface:
+  display_name: "iOS Deployment Audit"
+  short_description: "Compare minimum iOS versions across built bundles"
+  default_prompt: "Use $audit-ios-deployment to compare these built plists and flag deployment risks."

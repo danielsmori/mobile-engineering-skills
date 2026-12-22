@@ -1,0 +1,4 @@
+interface:
+  display_name: "App Store Screenshot Triage"
+  short_description: "Reconcile screenshot inventories by locale and display"
+  default_prompt: "Use $triage-store-upload to identify unresolved screenshot uploads from these CSV files."

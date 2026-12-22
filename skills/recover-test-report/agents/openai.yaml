@@ -1,0 +1,4 @@
+interface:
+  display_name: "JUnit Report Recovery"
+  short_description: "Recover Swift CI reports while preserving failures"
+  default_prompt: "Use $recover-test-report to diagnose this JUnit report and summarize retained failures."
