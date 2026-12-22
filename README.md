@@ -1,6 +1,6 @@
 # Mobile Engineering Skills
 
-Three agent Skills for iOS engineers who want to reproduce a failure before changing code. Each comes with a small local tool, a working example and a test that checks the result.
+Three Skills for Codex and Claude Code help iOS engineers reproduce failures before changing code. Each comes with a small local tool, a working example and a test that checks the result.
 
 **[Try a demo](#try-a-demo) · [Install](#install) · [Run the tests](#run-the-tests) · [Contribute](#contribute)**
 
@@ -69,22 +69,20 @@ Both language modes should pass. This compares modes in the same installed compi
 
 ## Install
 
-Clone the repository or download its source. For a personal Codex installation, run this from the repository root. It skips existing folders so local edits survive.
+From the repository root, choose your client. The installer copies each Skill into your personal discovery directory and skips existing entries, including symlinks.
 
-```sh
-dest="${CODEX_HOME:-$HOME/.codex}/skills"
-mkdir -p "$dest"
-for source in skills/*; do
-  target="$dest/${source##*/}"
-  if [ -e "$target" ] || [ -L "$target" ]; then
-    echo "Skipping $target"
-  else
-    cp -R "$source" "$target"
-  fi
-done
+| Client | Install | Location | Invoke |
+|---|---|---|---|
+| [Codex](https://developers.openai.com/codex/skills/) | `bash install.sh codex` | `~/.agents/skills/` | `$triage-snapshot` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `bash install.sh claude` | `~/.claude/skills/` | `/triage-snapshot` |
+
+For both clients, run `bash install.sh both`. Start a fresh session. The example prompts above use Codex syntax. In Claude Code, start with the slash command and follow it with your request.
+
+```text
+/review-api-optionality Check examples/wire/Model.swift. Missing means keep and null means clear. Which update is lost?
 ```
 
-Start a fresh session and use one of the prompts above. To install just one Skill, copy its entire directory, including scripts and agents. Examples stay in the checkout. For other agents that read SKILL.md, use their own discovery directory. Script paths in each Skill are relative to that Skill's folder.
+For project-only use, copy the desired Skill folders into `.agents/skills/` or `.claude/skills/` at your project root. Keep each folder intact. Both clients use the same SKILL.md and helpers. The agents/openai.yaml file supplies optional Codex UI metadata. Demo fixtures stay in this checkout.
 
 ## Run the tests
 
