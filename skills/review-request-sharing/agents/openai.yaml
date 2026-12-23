@@ -1,0 +1,4 @@
+interface:
+  display_name: "Shared Request Review"
+  short_description: "Audit coalesced iOS GET requests for mixed account scopes and premature transport cancellation."
+  default_prompt: "Use $review-request-sharing to check shared request lifetimes and account boundaries."

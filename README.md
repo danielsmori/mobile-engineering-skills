@@ -1,6 +1,6 @@
 # Mobile Engineering Skills
 
-Six Skills for Codex and Claude Code help iOS engineers reproduce failures before changing code. Each comes with a small local tool, a working example and a test that checks the result.
+Nine Skills for Codex and Claude Code help iOS engineers reproduce failures before changing code. Each comes with a small local tool, a working example and a test that checks the result.
 
 **[Try a demo](#try-a-demo) · [Install](#install) · [Run the tests](#run-the-tests) · [Contribute](#contribute)**
 
@@ -12,10 +12,13 @@ Six Skills for Codex and Claude Code help iOS engineers reproduce failures befor
 | A dependency may have raised the minimum iOS version | [audit-ios-deployment](skills/audit-ios-deployment/SKILL.md) | A numeric comparison of built app and embedded bundle minimums |
 | App Store screenshot delivery appears stuck | [triage-store-upload](skills/triage-store-upload/SKILL.md) | A list of missing, pending and unexpected assets by locale and display |
 | CI rejects a Swift test report | [recover-test-report](skills/recover-test-report/SKILL.md) | Invalid byte offsets, case counts and an optional diagnostic XML copy |
+| Registration occurs before push opt-in | [review-push-consent](skills/review-push-consent/SKILL.md) | Registration events with unknown or revoked consent |
+| Checkout shows two errors | [review-purchase-errors](skills/review-purchase-errors/SKILL.md) | A timeline of competing presenters by purchase attempt |
+| Cancelling one caller breaks another | [review-request-sharing](skills/review-request-sharing/SKILL.md) | Shared flights with mixed scopes or active callers at cancellation |
 
 ## Try a demo
 
-Run these examples from the repository root on macOS with Xcode Command Line Tools and Swift 6. The demos work without an agent, simulator, account or network connection. Demos 4–6 use only Python 3.9+ and its standard library.
+Run these examples from the repository root on macOS with Xcode Command Line Tools and Swift 6. The demos work without an agent, simulator, account or network connection. Demos 4–9 use only Python 3.9+ and its standard library.
 
 ### 1. Why did the nickname survive?
 
@@ -97,6 +100,32 @@ python3 skills/recover-test-report/scripts/inspect.py "$work/diagnostic.xml"
 
 An escape byte from terminal formatting breaks XML parsing. The second inspection shows no invalid controls. Both inspections count two cases and **one failure**. Keep the runner exit status and original artifact.
 
+### 7. Does receiving an APNs token trigger registration too early?
+
+```sh
+python3 skills/review-push-consent/scripts/analyze.py examples/traces/push.csv
+```
+
+In the [push trace](examples/traces/push.csv), the cold session registers twice. Line 3 lacks a recorded decision. Line 8 follows an explicit revocation. Only the latter establishes that the recorded decision was negative. The warm session has its own consent state.
+
+### 8. Which layer presented the second alert?
+
+```sh
+python3 skills/review-purchase-errors/scripts/analyze.py examples/traces/purchases.csv
+```
+
+The [purchase trace](examples/traces/purchases.csv) shows the SDK and app presenting the same failure. A cancelled attempt also displays an alert. Check the final attempt for inline feedback before adding another presenter.
+
+### 9. Can a caller cancel work that someone else still needs?
+
+```sh
+python3 skills/review-request-sharing/scripts/analyze.py examples/traces/requests.csv
+```
+
+The [request trace](examples/traces/requests.csv) mixes two account scopes on one transport. Cancelling it after caller A leaves interrupts caller B. The second transport cancels after everyone leaves and produces no findings.
+
+These three examples use ordered, synthetic CSV events. Each linked Skill explains the event vocabulary. Map your own callbacks to these columns locally using opaque identifiers. Leave credentials, device tokens and receipts out of traces.
+
 ## Install
 
 From the repository root, choose your client. The installer copies each Skill into your personal discovery directory and skips existing entries, including symlinks.
@@ -106,7 +135,7 @@ From the repository root, choose your client. The installer copies each Skill in
 | [Codex](https://developers.openai.com/codex/skills/) | `bash install.sh codex` | `~/.agents/skills/` | `$triage-snapshot` |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `bash install.sh claude` | `~/.claude/skills/` | `/triage-snapshot` |
 
-Already installed the first three? Pull the latest checkout and rerun the installer to add the new folders. For both clients, run `bash install.sh both`. Start a fresh session. The example prompts above use Codex syntax. In Claude Code, start with the slash command and follow it with your request.
+Already installed an earlier batch? Pull the latest checkout and rerun the installer to add the new folders. For both clients, run `bash install.sh both`. Start a fresh session. The example prompts above use Codex syntax. In Claude Code, start with the slash command and follow it with your request.
 
 ```text
 /review-api-optionality Check examples/wire/Model.swift. Missing means keep and null means clear. Which update is lost?
@@ -119,6 +148,9 @@ Try these requests from the checkout. In Codex prefix the name with `$`. In Clau
 | `audit-ios-deployment` | Compare App.plist against the other files in examples/deployment. What should I verify on device? |
 | `triage-store-upload` | Compare both CSVs in examples/upload. Which slot is absent and which needs another observation? |
 | `recover-test-report` | Generate the broken report using examples/report/make.py in a temporary directory and recover a copy. Did the cart test pass? |
+| `review-push-consent` | Replay examples/traces/push.csv. Which registration needs more evidence? |
+| `review-purchase-errors` | Find duplicate presenters in examples/traces/purchases.csv and propose a test. |
+| `review-request-sharing` | Which cancellation in examples/traces/requests.csv affects a live subscriber? |
 
 For project-only use, copy the desired Skill folders into `.agents/skills/` or `.claude/skills/` at your project root. Keep each folder intact. Both clients use the same SKILL.md and helpers. The agents/openai.yaml file supplies optional Codex UI metadata. Demo fixtures stay in this checkout.
 
@@ -128,7 +160,7 @@ For project-only use, copy the desired Skill folders into `.agents/skills/` or `
 python3 -m unittest discover -s tests -v
 ```
 
-The [suite](tests/test_examples.py) uses Python's standard library and runs the actual Swift tools in temporary directories. It checks profile differences, a hidden pixel edit, resizing, missing files, isolation diagnostics, null handling invalid input types, deployment versions, upload duplicates, XML recovery and installation for both clients. CI runs the same suite on macOS. These tests exercise the helpers. Use the example prompts to evaluate agent judgment separately.
+The [suite](tests/test_examples.py) uses Python's standard library and runs the actual Swift tools in temporary directories. It checks profile differences, a hidden pixel edit, resizing, missing files, isolation diagnostics, null handling invalid input types, deployment versions, upload duplicates, XML recovery and installation for both clients. CI runs Swift examples on macOS and portable tests on Linux. The trace tests execute the helpers from both clients’ installation folders. These tests exercise the helpers. Use the example prompts to evaluate agent judgment separately.
 
 ## Contribute
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Push Consent Ordering"
+  short_description: "Review iOS APNs and messaging SDK registration order against an app-defined opt-in gate."
+  default_prompt: "Use $review-push-consent to check the registration order in this push trace."

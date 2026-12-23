@@ -1,0 +1,8 @@
+flight,caller,scope,event
+one,a,user1,join
+one,b,user2,join
+one,a,user1,leave
+one,-,-,cancel
+two,c,user1,join
+two,c,user1,leave
+two,-,-,cancel

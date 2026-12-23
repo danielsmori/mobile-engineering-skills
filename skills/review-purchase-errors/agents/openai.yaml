@@ -1,0 +1,4 @@
+interface:
+  display_name: "Purchase Alert Ownership"
+  short_description: "Trace duplicate iOS StoreKit purchase or restore alerts and cancellation handling."
+  default_prompt: "Use $review-purchase-errors to identify competing error presenters in this checkout trace."

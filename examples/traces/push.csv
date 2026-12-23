@@ -1,0 +1,8 @@
+session,event
+cold,apns
+cold,register
+warm,grant
+warm,register
+cold,grant
+cold,revoke
+cold,register
