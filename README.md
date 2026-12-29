@@ -96,8 +96,8 @@ The [inventory](examples/upload/expected.csv) reuses one filename across three s
 ```sh
 work=$(mktemp -d)
 python3 examples/report/make.py > "$work/broken.xml"
-python3 skills/recover-test-report/scripts/inspect.py "$work/broken.xml" --copy "$work/diagnostic.xml"
-python3 skills/recover-test-report/scripts/inspect.py "$work/diagnostic.xml"
+python3 skills/recover-test-report/scripts/recover.py "$work/broken.xml" --copy "$work/diagnostic.xml"
+python3 skills/recover-test-report/scripts/recover.py "$work/diagnostic.xml"
 ```
 
 An escape byte from terminal formatting breaks XML parsing. The second inspection shows no invalid controls. Both inspections count two cases and **one failure**. Keep the runner exit status and original artifact.

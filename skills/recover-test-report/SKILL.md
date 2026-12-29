@@ -5,7 +5,7 @@ description: Diagnose JUnit XML ingestion failures in Swift Testing or XCTest CI
 
 Preserve the original report, runner exit code and xcresult or raw test log. Distinguish runner failure, reporter failure and CI ingestion failure. Use trusted local UTF-8 reports with unnamespaced testsuite or testsuites roots.
 
-From this skill directory run `python3 scripts/inspect.py /absolute/report.xml`. It reports zero-based byte offsets of forbidden non-NUL ASCII controls and counts testcase elements and their direct failure, error and skipped children after in-memory replacement. Counts include repeated attempts. They may differ from suite totals.
+From this skill directory run `python3 scripts/recover.py /absolute/report.xml`. It reports zero-based byte offsets of forbidden non-NUL ASCII controls and counts testcase elements and their direct failure, error and skipped children after in-memory replacement. Counts include repeated attempts. They may differ from suite totals.
 
 When a diagnostic copy is useful, append `--copy /new/path/diagnostic.xml`. The helper replaces each offending byte with U+FFFD and checks XML parsing before writing exclusively. NULs, DTDs, unsupported encodings or remaining parse failures require investigation. For truncation check runner termination and artifact transfer. Avoid inventing closing tags or dropping failures.
 

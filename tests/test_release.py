@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EX = ROOT / "examples"
 CHECK = "audit-ios-deployment/scripts/check.py"
 COMPARE = "triage-store-upload/scripts/compare.py"
-INSPECT = "recover-test-report/scripts/inspect.py"
+INSPECT = "recover-test-report/scripts/recover.py"
 
 
 class ReleaseTests(unittest.TestCase):
