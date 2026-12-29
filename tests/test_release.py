@@ -1,5 +1,6 @@
 import json
 import plistlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -77,3 +78,181 @@ class ReleaseTests(unittest.TestCase):
             report.write_bytes(data)
             self.run_tool(INSPECT, report, "--copy", copy, reject=True)
             self.assertFalse(copy.exists())
+
+
+class ToolCase(unittest.TestCase):
+    """Run a helper in a temporary folder."""
+    script = None
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+
+    def run_tool(self, *args, reject=False):
+        result = subprocess.run([sys.executable, ROOT / "skills" / self.script, *args],
+                                cwd=self.folder, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2 if reject else 0, result.stderr)
+        return None if reject else json.loads(result.stdout)
+
+    def make(self, script, target):
+        subprocess.run([sys.executable, EX / script, target], check=True)
+
+
+class PageSize(ToolCase):
+    script = "audit-android-page-size/scripts/check.py"
+
+    def library(self, *segments):
+        """Build ELF headers from (type, flags, address, size, alignment)."""
+        header = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack(
+            "<HHIQQQIHHHHHH", 3, 183, 1, 0, 64, 0, 0, 64, 56, len(segments), 0, 0, 0)
+        path = self.folder / "libdemo.so"
+        path.write_bytes(header + b"".join(
+            struct.pack("<IIQQQQQQ", kind, flags, 0, start, start, size, size, align)
+            for kind, flags, start, size, align in segments))
+        return [i for f in self.run_tool(path)["findings"] for i in f["issues"]]
+
+    def test_apk(self):
+        apk = self.folder / "demo.apk"
+        self.make("android/make.py", apk)
+        result = self.run_tool(apk)
+        self.assertEqual((result["checked"], result["skipped_other_abi"]), (5, 1))
+        self.assertEqual({Path(f["library"]).name: f["issues"] for f in result["findings"]},
+                         {"libold.so": ["load-alignment"], "libsneaky.so": ["relro-end"],
+                          "libshifted.so": ["zip-offset"]})
+
+    def test_bundle_ignores_zip_offsets(self):
+        bundle = self.folder / "demo.aab"
+        self.make("android/make.py", bundle)
+        issues = [i for f in self.run_tool(bundle)["findings"] for i in f["issues"]]
+        self.assertEqual(issues, ["load-alignment", "relro-end"])
+
+    def test_documented_relro_cases(self):
+        # Addresses follow the examples in the Android page size guide.
+        code, relro = (1, 5, 0, 0xCFAF0, 0x4000), 0x6474E552
+        self.assertEqual(self.library(code, (1, 6, 0xDFAF0, 0x4510, 0x4000),
+                                      (relro, 4, 0xDFAF0, 0x1510, 1)), ["relro-end"])
+        self.assertEqual(self.library(code, (1, 6, 0xDFAF0, 0x3510, 0x4000),
+                                      (relro, 4, 0xDFAF0, 0x510, 1)), [])
+        self.assertEqual(self.library(code, (1, 6, 0xDFAF0, 0x1510, 0x4000),
+                                      (relro, 4, 0xDFAF0, 0x1510, 1)), [])
+        self.assertEqual(self.library(code), [])
+
+    def test_unreadable_library(self):
+        path = self.folder / "libbad.so"
+        for data in (b"", b"text", b"\x7fELF\x02\x01" + bytes(20)):
+            path.write_bytes(data)
+            self.run_tool(path, reject=True)
+
+
+class PrivacyManifest(ToolCase):
+    script = "audit-privacy-manifest/scripts/check.py"
+
+    def test_each_bundle_answers_for_itself(self):
+        self.make("privacy/make.py", self.folder)
+        result = self.run_tool(self.folder / "Shop.app")
+        found = {b["bundle"]: [(f["issue"], f["category"]) for f in b["findings"]] for b in result}
+        self.assertEqual(found, {
+            "Shop.app": [("reason-not-listed", "SystemBootTime"),
+                         ("only-in-resource-bundle", "FileTimestamp"),
+                         ("undeclared", "SystemBootTime")],
+            "Shop.app/Frameworks/Analytics.framework": [("undeclared", "DiskSpace")]})
+
+    def test_partial_symbol_names_do_not_match(self):
+        app = self.folder / "Demo.app"
+        app.mkdir()
+        (app / "Demo").write_bytes(bytes.fromhex("cffaedfe") + b"\0_my_stat\0_statfs_cache\0")
+        self.assertEqual(self.run_tool(app), [])
+
+    def test_shared_symbols_accept_either_category(self):
+        app = self.folder / "Demo.app"
+        app.mkdir()
+        (app / "Demo").write_bytes(bytes.fromhex("cffaedfe") + b"\0_getattrlist\0")
+        self.assertEqual(self.run_tool(app)[0]["findings"][0]["category"], "FileTimestamp or DiskSpace")
+        (app / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyAccessedAPITypes": [
+            {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+             "NSPrivacyAccessedAPITypeReasons": ["E174.1"]}]}))
+        self.assertEqual(self.run_tool(app), [])
+
+    def test_rejects_other_input(self):
+        self.run_tool(self.folder, reject=True)
+        app = self.folder / "Demo.app"
+        app.mkdir()
+        (app / "PrivacyInfo.xcprivacy").write_text("not a plist")
+        self.run_tool(app, reject=True)
+
+
+class AppLinks(ToolCase):
+    script = "debug-app-links/scripts/check.py"
+
+    def apple(self, url, domain="applinks:www.example.com", app="ABCDE12345.com.example.shop",
+              file=EX / "links/apple-app-site-association"):
+        return self.run_tool("apple", file, "--app-id", app, "--domain", domain, "--url", url)
+
+    def test_first_rule_wins(self):
+        for path, route in (("/help/orders/42", "excluded"), ("/item/7?id=9", "opens-app"),
+                            ("/item/7", "no-match"), ("/item/7?id=", "no-match"),
+                            ("/Item/7?id=9", "no-match")):
+            with self.subTest(path=path):
+                result = self.apple("https://www.example.com" + path)
+                self.assertEqual((result["route"], result["issues"]), (route, []))
+
+    def test_entitlement_and_identity(self):
+        url = "https://www.example.com/item/7?id=9"
+        self.assertEqual(self.apple(url, "applinks:*.example.com")["expected_file"],
+                         "https://example.com/.well-known/apple-app-site-association")
+        for bad in ("applinks:https://www.example.com", "applinks:www.example.com:8080",
+                    "applinks:www.example.com/"):
+            self.assertEqual(self.apple(url, bad)["issues"][0], "malformed-entitlement " + bad)
+        self.assertEqual(self.apple(url, app="com.example.shop")["issues"],
+                         ["app-id-not-listed com.example.shop"])
+
+    def test_legacy_paths_and_unsupported_rules(self):
+        file = self.folder / "association"
+        entry = {"appID": "T.app", "paths": ["NOT /a/*", "*"]}
+        file.write_text(json.dumps({"applinks": {"details": [entry]}}))
+        self.assertEqual(self.apple("https://www.example.com/a/1", app="T.app", file=file)["route"], "excluded")
+        self.assertEqual(self.apple("https://www.example.com/b", app="T.app", file=file)["route"], "opens-app")
+        entry = {"appIDs": ["T.app"], "components": [{"/": "/$(lang)/*"}]}
+        file.write_text(json.dumps({"applinks": {"details": [entry]}}))
+        self.assertEqual(self.apple("https://www.example.com/en/1", app="T.app", file=file)["route"],
+                         "undetermined")
+
+    def test_android_identity(self):
+        def android(package, digest, reject=False):
+            result = self.run_tool("android", EX / "links/assetlinks.json", "--package", package,
+                                   "--sha256", digest, reject=reject)
+            return result and result["issues"]
+        self.assertEqual(android("com.example.shop", "a1" * 32), [])
+        self.assertEqual(android("com.example.shop", "B2" * 32), ["fingerprint-not-listed"])
+        self.assertEqual(android("com.example.other", "A1" * 32), ["package-not-listed com.example.other"])
+        android("com.example.shop", "A1", reject=True)
+
+
+class FlakyTests(ToolCase):
+    script = "triage-flaky-tests/scripts/compare.py"
+
+    def test_three_runs(self):
+        result = self.run_tool(*(EX / f"flaky/run-{n}.xml" for n in (1, 2, 3)))
+        self.assertEqual({t["name"]: t["status"] for t in result["tests"]},
+                         {"badge": "mixed", "expiredToken": "always-failed",
+                          "resume": "absent-in-some-runs"})
+        self.assertEqual(result["counts"]["always-passed"], 1)
+
+    def test_retry_inside_one_run(self):
+        for name, body in (("a", '<testcase name="t"><failure/></testcase><testcase name="t"/>'),
+                           ("b", '<testcase name="t"><flakyFailure message="x"/></testcase>')):
+            run = self.folder / name
+            run.mkdir()
+            (run / "TEST-one.xml").write_text(f"<testsuite>{body}</testsuite>")
+            (run / "other.xml").write_text("<coverage/>")
+            clean = self.folder / "clean.xml"
+            clean.write_text('<testsuite><testcase name="t"/></testsuite>')
+            self.assertEqual(self.run_tool(run, clean)["counts"], {"mixed": 1})
+
+    def test_needs_comparable_reports(self):
+        self.run_tool(EX / "flaky/run-1.xml", reject=True)
+        broken = self.folder / "broken.xml"
+        for text in ("<testsuite>", "<coverage/>", "<!DOCTYPE testsuite><testsuite/>"):
+            broken.write_text(text)
+            self.run_tool(EX / "flaky/run-1.xml", broken, reject=True)

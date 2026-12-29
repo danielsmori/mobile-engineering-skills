@@ -1,0 +1,4 @@
+interface:
+  display_name: "iOS Privacy Manifest Audit"
+  short_description: "Match required reason APIs to privacy manifests"
+  default_prompt: "Use $audit-privacy-manifest to find undeclared required reason APIs in this built app."

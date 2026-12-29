@@ -1,0 +1,4 @@
+interface:
+  display_name: "Flaky Test Triage"
+  short_description: "Separate flaky, failing and missing tests across runs"
+  default_prompt: "Use $triage-flaky-tests to compare these JUnit runs and pick the next experiment."

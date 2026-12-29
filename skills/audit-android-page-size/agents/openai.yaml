@@ -1,0 +1,4 @@
+interface:
+  display_name: "Android 16 KB Page Audit"
+  short_description: "Find native libraries that fail 16 KB page support"
+  default_prompt: "Use $audit-android-page-size to check this release bundle and trace each failing library to its dependency."
