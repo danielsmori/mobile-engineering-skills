@@ -137,6 +137,14 @@ From the repository root, choose your client. The installer copies each Skill in
 | [Codex](https://developers.openai.com/codex/skills/) | `bash install.sh codex` | `~/.agents/skills/` | `$triage-snapshot` |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `bash install.sh claude` | `~/.claude/skills/` | `/triage-snapshot` |
 
+In Claude Code you can install every Skill as one plugin instead. Use either the plugin or the installer, so each Skill appears once.
+
+```text
+/plugin install mobile-engineering-skills --marketplace danielsmori/mobile-engineering-skills
+```
+
+Plugin Skills carry the plugin name, as in `/mobile-engineering-skills:triage-snapshot`.
+
 Already installed an earlier batch? Pull the latest checkout and rerun the installer to add the new folders. For both clients, run `bash install.sh both`. Start a fresh session. The example prompts above use Codex syntax. In Claude Code, start with the slash command and follow it with your request.
 
 ```text
@@ -204,6 +212,12 @@ python3 skills/triage-flaky-tests/scripts/compare.py examples/flaky/run-1.xml ex
 ```
 
 One test is flaky and one always fails. A third **disappears from the last run without failing**, which a pass or fail total would hide.
+
+## What runs on your machine
+
+The helpers are short Python, Swift and shell scripts that read the files you pass and print a report. They make no network requests and need no credentials. `recover-test-report` writes a new diagnostic copy when you ask for one. Probes compile your fixture in a temporary folder and run it, so use trusted source. There are no hooks, background processes or telemetry.
+
+Some Skills suggest commands for your agent to run, such as fetching the association file from your own domain or its copy on Apple's CDN in `debug-app-links`. Your agent's permission settings apply to those.
 
 ## Run the tests
 

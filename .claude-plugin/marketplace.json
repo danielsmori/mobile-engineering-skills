@@ -1,0 +1,16 @@
+{
+  "name": "danielsmori",
+  "description": "Mobile engineering skills by danielsmori",
+  "owner": {
+    "name": "danielsmori",
+    "url": "https://github.com/danielsmori"
+  },
+  "plugins": [
+    {
+      "name": "mobile-engineering-skills",
+      "source": "./",
+      "description": "Diagnose iOS and Android build, release and CI failures from evidence.",
+      "category": "development"
+    }
+  ]
+}
