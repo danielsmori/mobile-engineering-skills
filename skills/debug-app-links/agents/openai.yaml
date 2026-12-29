@@ -1,0 +1,4 @@
+interface:
+  display_name: "App Link Debugger"
+  short_description: "Find why links open the browser instead of the app"
+  default_prompt: "Use $debug-app-links to explain why this URL opens the browser instead of the app."

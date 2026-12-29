@@ -1,0 +1,6 @@
+<testsuite tests="4">
+  <testcase classname="CartTests" name="total"/>
+  <testcase classname="CartTests" name="badge"><failure message="Timed out waiting for badge"/></testcase>
+  <testcase classname="LoginTests" name="expiredToken"><failure message="Expected 401, got 200"/></testcase>
+  <testcase classname="SyncTests" name="resume"/>
+</testsuite>

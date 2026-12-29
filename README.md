@@ -4,6 +4,8 @@ Six Skills for Codex and Claude Code help iOS engineers reproduce failures befor
 
 **[Try a demo](#try-a-demo) · [Install](#install) · [Run the tests](#run-the-tests) · [Contribute](#contribute)**
 
+Four more cover Android, release checks and any project that exports JUnit. See [Android, links and flaky tests](#android-links-and-flaky-tests).
+
 | When you see… | Use | What you get |
 |---|---|---|
 | A snapshot fails on CI even though the screens look alike | [triage-snapshot](skills/triage-snapshot/SKILL.md) | Image dimensions, color profile evidence and a controlled rerun plan |
@@ -121,6 +123,55 @@ Try these requests from the checkout. In Codex prefix the name with `$`. In Clau
 | `recover-test-report` | Generate the broken report using examples/report/make.py in a temporary directory and recover a copy. Did the cart test pass? |
 
 For project-only use, copy the desired Skill folders into `.agents/skills/` or `.claude/skills/` at your project root. Keep each folder intact. Both clients use the same SKILL.md and helpers. The agents/openai.yaml file supplies optional Codex UI metadata. Demo fixtures stay in this checkout.
+
+## Android, links and flaky tests
+
+These four need only Python 3.9+ and run on macOS or Linux.
+
+| When you see… | Use | What you get |
+|---|---|---|
+| Google Play warns about 16 KB page sizes | [audit-android-page-size](skills/audit-android-page-size/SKILL.md) | Each failing 64-bit library and whether to rebuild, relink or repackage |
+| ITMS-91053 missing API declaration | [audit-privacy-manifest](skills/audit-privacy-manifest/SKILL.md) | Undeclared required reason APIs by app, extension and framework |
+| A link opens the browser instead of the app | [debug-app-links](skills/debug-app-links/SKILL.md) | The rule or identity that blocks it on iOS or Android |
+| CI fails, then passes on rerun | [triage-flaky-tests](skills/triage-flaky-tests/SKILL.md) | Flaky, consistently failing and missing tests across runs |
+
+### Which library blocks the Play update?
+
+```sh
+work=$(mktemp -d)
+python3 examples/android/make.py "$work/demo.apk"
+python3 skills/audit-android-page-size/scripts/check.py "$work/demo.apk"
+```
+
+Three libraries fail for three reasons. `libold.so` needs a rebuild and `libshifted.so` only needs repackaging. `libsneaky.so` **has correct 16 KB segment alignment and still fails**, because writable data shares a page with its read-only relocations. Google Play [requires 16 KB support](https://developer.android.com/guide/practices/page-sizes) for apps targeting Android 15 or higher and says updates without it cannot be released from February 1, 2027.
+
+### Which SDK is missing its privacy declaration?
+
+```sh
+work=$(mktemp -d)
+python3 examples/privacy/make.py "$work"
+python3 skills/audit-privacy-manifest/scripts/check.py "$work/Shop.app"
+```
+
+The app declares boot time with a reason code that belongs to user defaults. The Analytics framework reads disk space without any manifest. The widget is correct and does not appear. The tool reports evidence. It never chooses a reason for you.
+
+### Why does the order page open Safari?
+
+```sh
+python3 skills/debug-app-links/scripts/check.py apple examples/links/apple-app-site-association \
+  --app-id ABCDE12345.com.example.shop --domain applinks:www.example.com \
+  --url https://www.example.com/help/orders/42
+```
+
+The file has a rule for `/help/orders/*`. An earlier exclusion for `/help/*` matches first, so iOS keeps the link in the browser.
+
+### Is it flaky or broken?
+
+```sh
+python3 skills/triage-flaky-tests/scripts/compare.py examples/flaky/run-1.xml examples/flaky/run-2.xml examples/flaky/run-3.xml
+```
+
+One test is flaky and one always fails. A third **disappears from the last run without failing**, which a pass or fail total would hide.
 
 ## Run the tests
 
