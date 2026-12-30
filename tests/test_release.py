@@ -174,6 +174,22 @@ class PrivacyManifest(ToolCase):
              "NSPrivacyAccessedAPITypeReasons": ["E174.1"]}]}))
         self.assertEqual(self.run_tool(app), [])
 
+    def test_selector_without_its_apple_class(self):
+        app = self.folder / "Demo.app"
+        app.mkdir()
+        for selector, owner, category in (
+                ("systemUptime", "NSProcessInfo", "SystemBootTime"),
+                ("activeInputModes", "UITextInputMode", "ActiveKeyboards")):
+            for names, issue in ((selector, "unconfirmed-selector"),
+                                 (f"{selector}\0_OBJC_CLASS_$_{owner}", "undeclared")):
+                with self.subTest(names=names):
+                    (app / "Demo").write_bytes(bytes.fromhex("cffaedfe") + f"\0{names}\0".encode())
+                    self.assertEqual(self.run_tool(app)[0]["findings"],
+                                     [dict(issue=issue, category=category, symbols=[selector])])
+        # A real C symbol in the same category still counts on its own.
+        (app / "Demo").write_bytes(bytes.fromhex("cffaedfe") + b"\0systemUptime\0_mach_absolute_time\0")
+        self.assertEqual(self.run_tool(app)[0]["findings"][0]["issue"], "undeclared")
+
     def test_rejects_other_input(self):
         self.run_tool(self.folder, reject=True)
         app = self.folder / "Demo.app"
@@ -190,17 +206,21 @@ class AppLinks(ToolCase):
         return self.run_tool("apple", file, "--app-id", app, "--domain", domain, "--url", url)
 
     def test_first_rule_wins(self):
-        for path, route in (("/help/orders/42", "excluded"), ("/item/7?id=9", "opens-app"),
+        for path, route in (("/help/orders/42", "excluded"), ("/item/7?id=9", "allowed"),
                             ("/item/7", "no-match"), ("/item/7?id=", "no-match"),
                             ("/Item/7?id=9", "no-match")):
             with self.subTest(path=path):
                 result = self.apple("https://www.example.com" + path)
                 self.assertEqual((result["route"], result["issues"]), (route, []))
+                self.assertIs(result["opens_app"], route == "allowed")
 
     def test_entitlement_and_identity(self):
         url = "https://www.example.com/item/7?id=9"
         self.assertEqual(self.apple(url, "applinks:*.example.com")["expected_file"],
                          "https://example.com/.well-known/apple-app-site-association")
+        other = self.apple(url, "applinks:example.com")
+        self.assertEqual((other["opens_app"], other["route"], other["issues"]),
+                         (False, "allowed", ["host-not-in-entitlement www.example.com"]))
         for bad in ("applinks:https://www.example.com", "applinks:www.example.com:8080",
                     "applinks:www.example.com/"):
             self.assertEqual(self.apple(url, bad)["issues"][0], "malformed-entitlement " + bad)
@@ -212,11 +232,32 @@ class AppLinks(ToolCase):
         entry = {"appID": "T.app", "paths": ["NOT /a/*", "*"]}
         file.write_text(json.dumps({"applinks": {"details": [entry]}}))
         self.assertEqual(self.apple("https://www.example.com/a/1", app="T.app", file=file)["route"], "excluded")
-        self.assertEqual(self.apple("https://www.example.com/b", app="T.app", file=file)["route"], "opens-app")
+        self.assertEqual(self.apple("https://www.example.com/b", app="T.app", file=file)["route"], "allowed")
         entry = {"appIDs": ["T.app"], "components": [{"/": "/$(lang)/*"}]}
         file.write_text(json.dumps({"applinks": {"details": [entry]}}))
         self.assertEqual(self.apple("https://www.example.com/en/1", app="T.app", file=file)["route"],
                          "undetermined")
+
+    def test_substitution_variables(self):
+        file = self.folder / "association"
+        rules = [{"/": "/$(lang)/deals/*"}, {"/": "/$(food)/menu"}, {"/": "/v$(digit)/*", "exclude": True},
+                 {"/": "/$(region)/shop"}, {"/": "/a/*", "percentEncoded": False, "?": {"id": "1"}},
+                 {"/": "/store/*"}]
+        file.write_text(json.dumps({"applinks": {
+            "substitutionVariables": {"food": ["pizza", "taco*"], "region": ["br"]},
+            "details": [{"appIDs": ["T.app"], "components": rules}]}}))
+        for path, route in (
+                # An unknown variable only matters when the rest of its rule fits.
+                ("/store/1", "allowed"), ("/en/deals/1", "undetermined"), ("/en/offers/1", "no-match"),
+                ("/pizza/menu", "allowed"), ("/tacos/menu", "allowed"), ("/sushi/menu", "no-match"),
+                ("/Pizza/menu", "no-match"), ("/v2/x", "excluded"), ("/vx/x", "no-match"),
+                # Apple predefines region and does not say whether a file can redefine it.
+                ("/br/shop", "undetermined"),
+                ("/a/b", "no-match"), ("/a/b?id=1", "undetermined"), ("/a/b?id=2&id=3", "no-match")):
+            with self.subTest(path=path):
+                result = self.apple("https://www.example.com" + path, app="T.app", file=file)
+                self.assertEqual(result["route"], route)
+                self.assertIs(result["opens_app"], {"allowed": True, "undetermined": None}.get(route, False))
 
     def test_android_identity(self):
         def android(package, digest, reject=False):
@@ -249,6 +290,20 @@ class FlakyTests(ToolCase):
             clean = self.folder / "clean.xml"
             clean.write_text('<testsuite><testcase name="t"/></testsuite>')
             self.assertEqual(self.run_tool(run, clean)["counts"], {"mixed": 1})
+
+    def test_truncated_run_is_set_aside(self):
+        broken = self.folder / "run-4"
+        broken.mkdir()
+        (broken / "one.xml").write_text('<testsuite><testcase name="only-here"/></testsuite>')
+        (broken / "two.xml").write_text('<testsuite><testcase name="t">')
+        runs = [EX / f"flaky/run-{n}.xml" for n in (1, 2, 3)]
+        result = self.run_tool(runs[0], broken, runs[1], runs[2])
+        self.assertEqual(result["compared"], [str(run) for run in runs])
+        self.assertEqual([(i["run"], Path(i["file"]).name) for i in result["incomplete"]],
+                         [(str(broken), "two.xml")])
+        clean = self.run_tool(*runs)
+        self.assertEqual(clean["incomplete"], [])
+        self.assertEqual((result["counts"], result["tests"]), (clean["counts"], clean["tests"]))
 
     def test_needs_comparable_reports(self):
         self.run_tool(EX / "flaky/run-1.xml", reject=True)

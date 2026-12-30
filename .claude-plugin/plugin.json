@@ -1,7 +1,7 @@
 {
   "name": "mobile-engineering-skills",
   "displayName": "Mobile Engineering Skills",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Diagnose iOS and Android build, release and CI failures from evidence. Covers 16 KB page size, privacy manifests, app links, flaky tests, snapshots and more.",
   "author": {
     "name": "danielsmori",

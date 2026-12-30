@@ -4,6 +4,11 @@ import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
+
+class Truncated(ValueError):
+    """A report is not complete XML, usually because the run died while writing it."""
+
+
 RETRIES = ("flakyFailure", "flakyError", "rerunFailure", "rerunError")
 
 
@@ -38,7 +43,7 @@ def load(path):
         try:
             root = ET.fromstring(data)
         except ET.ParseError as error:
-            raise ValueError(f"{file}: {error}") from None
+            raise Truncated(file, str(error)) from None
         if local(root) not in ("testsuite", "testsuites"):
             continue
         suites += 1
@@ -75,7 +80,15 @@ args = parser.parse_args()
 if len(args.runs) < 2:
     parser.error("Pass at least two runs of the same commit")
 try:
-    runs = [load(path) for path in args.runs]
+    runs, compared, incomplete = [], [], []
+    for path in args.runs:
+        try:
+            runs.append(load(path))
+            compared.append(str(path))
+        except Truncated as error:
+            incomplete.append(dict(run=str(path), file=str(error.args[0]), error=error.args[1]))
+    if len(runs) < 2:
+        raise ValueError(f"Fewer than two readable runs. Incomplete: {json.dumps(incomplete)}")
     counts, tests = {}, []
     for key in sorted(set().union(*runs)):
         results = [run[key][0] if key in run else None for run in runs]
@@ -87,6 +100,7 @@ try:
         tests.append(dict(classname=key[0], name=key[1], status=status,
                           runs=["+".join(sorted(r)) if r else "absent" for r in results],
                           messages=list(messages)))
-    print(json.dumps(dict(runs=len(runs), counts=counts, tests=tests), indent=2))
+    print(json.dumps(dict(runs=len(runs), compared=compared, incomplete=incomplete,
+                          counts=counts, tests=tests), indent=2))
 except (OSError, ValueError) as error:
     parser.error(str(error))

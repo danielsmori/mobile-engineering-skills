@@ -5,7 +5,7 @@ description: Separate flaky tests from consistent failures and missing tests by 
 
 Compare runs of the same commit, configuration and test selection. Different commits show regressions, not flakiness. Keep each run's report, exit status and log in its own folder. If only one run exists, rerun before labeling anything. Agree on the number of runs first and count infrastructure failures separately.
 
-From this skill directory run `python3 scripts/compare.py run-1 run-2 run-3`. Each argument is one run, given as an XML file or a folder searched recursively. Retries inside a run count as extra outcomes.
+From this skill directory run `python3 scripts/compare.py run-1 run-2 run-3`. Each argument is one run, given as an XML file or a folder searched recursively. Retries inside a run count as extra outcomes. A run with a truncated XML file is left out and listed under `incomplete`, so its missing tests are not reported as absent. Read its log and count it as an infrastructure failure. Check that the runs under `compared` finished and share one commit, since a crashed run can also leave valid but partial files.
 
 - `mixed` → passed and failed on the same code. This is the flaky set.
 - `always-failed` → treat as a real failure until shown otherwise. Do not retry or quarantine it.

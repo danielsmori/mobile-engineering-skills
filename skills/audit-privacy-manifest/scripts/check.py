@@ -19,6 +19,9 @@ SYMBOLS = {
     ("ActiveKeyboards",): "activeInputModes",
     ("UserDefaults",): "_OBJC_CLASS_$_NSUserDefaults",
 }
+# These selectors only count as evidence next to a reference to the Apple class that owns them.
+SELECTOR_CLASSES = {"systemUptime": "_OBJC_CLASS_$_NSProcessInfo",
+                    "activeInputModes": "_OBJC_CLASS_$_UITextInputMode"}
 REASONS = {
     FILES: "DDA9.1 C617.1 3B52.1 0A2A.1",
     "SystemBootTime": "35F9.1 8FFB.1 3D61.1",
@@ -28,6 +31,10 @@ REASONS = {
 }
 MAGIC = {bytes.fromhex(m) for m in ("cffaedfe", "cefaedfe", "cafebabe", "cafebabf")}
 OWNERS = (".app", ".appex", ".framework")
+
+
+def contains(data, name):
+    return b"\0" + name.encode() + b"\0" in data
 
 
 def owner(path, root):
@@ -70,7 +77,7 @@ try:
         parser.error("Expected a built .app, .appex or .framework folder")
     bundles = {}
     for path in sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink()):
-        found = bundles.setdefault(owner(path, root), dict(symbols={}, own=set(), nested={}, problems=[]))
+        found = bundles.setdefault(owner(path, root), dict(symbols={}, confirmed=set(), own=set(), nested={}, problems=[]))
         if path.name == "PrivacyInfo.xcprivacy":
             declared, problems = manifest(path)
             home = str(path.relative_to(root))
@@ -87,9 +94,11 @@ try:
             stream.seek(0)
             data = stream.read()
         for categories, names in SYMBOLS.items():
-            hits = [n for n in names.split() if b"\0" + n.encode() + b"\0" in data]
+            hits = [n for n in names.split() if contains(data, n)]
             if hits:
                 found["symbols"].setdefault(categories, set()).update(hits)
+            if any(n not in SELECTOR_CLASSES or contains(data, SELECTOR_CLASSES[n]) for n in hits):
+                found["confirmed"].add(categories)
     results = []
     for home, found in bundles.items():
         findings = list(found["problems"])
@@ -97,7 +106,8 @@ try:
             if found["own"].intersection(categories):
                 continue
             nested = sorted({m for c in categories for m in found["nested"].get(c, [])})
-            finding = dict(issue="only-in-resource-bundle" if nested else "undeclared",
+            issue = "undeclared" if categories in found["confirmed"] else "unconfirmed-selector"
+            finding = dict(issue="only-in-resource-bundle" if nested else issue,
                            category=" or ".join(categories), symbols=sorted(names))
             findings.append(dict(finding, manifests=nested) if nested else finding)
         if findings:

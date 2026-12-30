@@ -14,7 +14,7 @@ python3 scripts/check.py apple /path/association --app-id PREFIX.bundle.id --dom
 python3 scripts/check.py android /path/assetlinks.json --package com.example.app --sha256 AA:BB:...
 ```
 
-Repeat `--domain` for every entitlement. The Apple check reports the host file iOS needs, the first matching rule and whether it opens the app. Order matters. An early exclusion beats a later match. `undetermined` means the file uses substitution variables, decoded matching or repeated query items. Confirm those with `swcutil verify` on a Mac.
+Repeat `--domain` for every entitlement. Read `opens_app` first. It is true only when an entitlement covers the host and the first matching rule allows the URL. `route` describes that rule alone, so it can say `allowed` for a host the app does not claim. Order matters. An early exclusion beats a later match. `opens_app` is null and `route` is `undetermined` when the deciding rule uses `$(lang)`, `$(region)`, an undefined variable, decoded matching or repeated query items. Confirm those with `swcutil verify` on a Mac.
 
 A clean file with a failing link points to delivery. On iOS compare the origin with `https://app-site-association.cdn-apple.com/a/v1/HOST`, since devices read Apple's cached copy. A firewall or bot filter can block that fetch. On Android run `adb shell pm get-app-links PACKAGE` and read the state per host. With Play App Signing, use the app signing certificate from Play Console. The upload key differs. This helper does not read Android intent filters, so check host, path and autoVerify in the merged manifest.
 
